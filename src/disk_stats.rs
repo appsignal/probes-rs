@@ -86,12 +86,7 @@ impl DiskStatsMeasurement {
                         stat.time_spent_writing_ms,
                         time_difference,
                     )?,
-                    ios_currently_in_progress: time_adjusted(
-                        "ios_currently_in_progress",
-                        next_stat.ios_currently_in_progress,
-                        stat.ios_currently_in_progress,
-                        time_difference,
-                    )?,
+                    ios_currently_in_progress: next_stat.ios_currently_in_progress,
                     time_spent_doing_ios_ms: time_adjusted(
                         "time_spent_doing_ios_ms",
                         next_stat.time_spent_doing_ios_ms,
@@ -122,6 +117,8 @@ pub struct DiskStat {
     pub writes_merged: u64,
     pub sectors_written: u64,
     pub time_spent_writing_ms: u64,
+    /// The number of I/Os in flight. In a per-minute result, this is the count at the time of
+    /// the next measurement, not a rate.
     pub ios_currently_in_progress: u64,
     pub time_spent_doing_ios_ms: u64,
     pub weighted_time_spent_doing_ios_ms: u64,
@@ -415,9 +412,33 @@ mod tests {
         assert_eq!(sda1.writes_merged, 240);
         assert_eq!(sda1.sectors_written, 240);
         assert_eq!(sda1.time_spent_writing_ms, 240);
-        assert_eq!(sda1.ios_currently_in_progress, 240);
+        assert_eq!(sda1.ios_currently_in_progress, 120);
         assert_eq!(sda1.time_spent_doing_ios_ms, 240);
         assert_eq!(sda1.weighted_time_spent_doing_ios_ms, 240);
+    }
+
+    #[test]
+    fn test_calculate_per_minute_fewer_ios_in_progress() {
+        let mut stats1 = HashMap::new();
+        stats1.insert("sda1".to_owned(), helpers::disk_stat(0));
+        stats1.get_mut("sda1").unwrap().ios_currently_in_progress = 5;
+        let measurement1 = DiskStatsMeasurement {
+            precise_time_ns: 60_000_000_000,
+            stats: stats1,
+        };
+        let mut stats2 = HashMap::new();
+        stats2.insert("sda1".to_owned(), helpers::disk_stat(120));
+        stats2.get_mut("sda1").unwrap().ios_currently_in_progress = 2;
+        let measurement2 = DiskStatsMeasurement {
+            precise_time_ns: 120_000_000_000,
+            stats: stats2,
+        };
+
+        let per_minute = measurement1.calculate_per_minute(&measurement2).unwrap();
+        let sda1 = per_minute.stats.get("sda1").unwrap();
+        assert_eq!(sda1.sectors_read, 120);
+        assert_eq!(sda1.sectors_written, 120);
+        assert_eq!(sda1.ios_currently_in_progress, 2);
     }
 
     #[test]

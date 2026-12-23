@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.6
+
+- Fix disk stats being discarded for every disk when fewer I/Os were in flight than at the previous measurement. In a per-minute result, `ios_currently_in_progress` is now the number of I/Os in flight at the next measurement, not a rate.
+
 ## 0.7.5
 
 - Fix disk usaged reporting call (internally `df`) error output appearing in the host application's logs on Alpine-based images.
